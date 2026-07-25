@@ -7,7 +7,7 @@ The singleton pattern guarentees that a class has only one instance throughout t
 In Python, you have three different ways to handle singletons:
 + ##### Module level Singleton:
     The imported files are executed only once when they are imported into the program. The python interpretor catches the imported modules into*sys.modules*.
-    > example : db_pool = DatabasePool() inside database.py. Any other file that calls from database import db_pool gets the exact same object in memory. No classes or boilerplate required!
+    > *example : db_pool = DatabasePool() inside database.py. Any other file that calls from database import db_pool gets the exact same object in memory. No classes or boilerplate required!*
 + ##### Metaclass Approach:
     If you are building an OOP framework where clients expect to instantiate a class directly via pool = DatabasePool(), or you need inheritance hierarchy control, overriding __new__ directly in the class has a nasty trap: Python will run __init__ every single time you call MyClass(), even if __new__ returns an existing instance!
 + ##### The Anti-Pattern:
@@ -50,3 +50,109 @@ class SingletonMeta(type):
         return cls._instances[cls]
 ```
 Why Double-Checked Locking?Acquiring a lock is computationally expensive. We check if the instance exists before acquiring the lock (fast path). Only if it doesn't exist do we lock the thread and check again (in case another thread slipped in while we were waiting for the lock).
+
+## 2. The Factory Method
+As the system grows, using concrete classnames tightly couples you high-level business logic to low-level implementation details
+
+> *The Problem: Imagine your application needs to store user uploads. You start by hardcoding AWS S3 client instantiations throughout your codebase. Six months later, the CTO decides to migrate to Google Cloud Storage (GCS) or Azure. You now have to hunt down and replace every S3StorageClient() call across dozens of files, violating the Open/Closed Principle (code should be open for extension, closed for modification).*
+
+The Factory method defines an interface for creating an object, but lets subclasses alter the type of objects that will be created.
+It encapsulates the instantiation logic, allowing client code to interact with the abstract interfaces rather than concrete class names.
+
+There are two ways to implement it:
++   ##### The Registry / Dictionary Map:
+    Since classes can be stored as values in a dictionary, a factory method can simply look up the target class in a dictionary and invoke it: FACTORIES["s3"](config).
++   ##### Abstract Base Classes (abc.ABC):
+    We still enforce strict contracts on the products being created using Python's abc module, ensuring that no matter what concrete class the factory spits out, the client code can interact with it uniformly.
+
+```python
+from abc import ABC, abstractmethod
+from typing import Dict, Type, Any
+
+# ==========================================
+# 1. The Abstract Product Interface
+# ==========================================
+class CloudStorageService(ABC):
+    """Abstract Base Class defining the contract for all cloud storage providers."""
+    
+    @abstractmethod
+    def upload_file(self, file_name: str, content: bytes) -> str:
+        """Upload a file and return its remote URI."""
+        pass
+
+    @abstractmethod
+    def delete_file(self, file_name: str) -> bool:
+        """Delete a file from remote storage."""
+        pass
+
+
+# ==========================================
+# 2. Concrete Products
+# ==========================================
+class AWS3Service(CloudStorageService):
+    def __init__(self, bucket_name: str) -> None:
+        self.bucket_name = bucket_name
+
+    def upload_file(self, file_name: str, content: bytes) -> str:
+        # Simulate AWS S3 upload logic
+        print(f"[AWS S3] Uploading {len(content)} bytes to bucket '{self.bucket_name}'...")
+        return f"s3://{self.bucket_name}/{file_name}"
+
+    def delete_file(self, file_name: str) -> bool:
+        print(f"[AWS S3] Deleting '{file_name}' from bucket '{self.bucket_name}'.")
+        return True
+
+
+class GoogleCloudStorageService(CloudStorageService):
+    def __init__(self, project_id: str) -> None:
+        self.project_id = project_id
+
+    def upload_file(self, file_name: str, content: bytes) -> str:
+        # Simulate GCS upload logic
+        print(f"[GCS] Uploading {len(content)} bytes to project '{self.project_id}'...")
+        return f"gs://{self.project_id}/{file_name}"
+
+    def delete_file(self, file_name: str) -> bool:
+        print(f"[GCS] Deleting '{file_name}' from project '{self.project_id}'.")
+        return True
+
+
+# ==========================================
+# 3. The Pythonic Factory Method (With Registry)
+# ==========================================
+class CloudStorageFactory:
+    """
+    Factory class responsible for instantiating concrete storage services.
+    Uses a dynamic registry to allow extension without modifying existing code.
+    """
+    _registry: Dict[str, Type[CloudStorageService]] = {}
+
+    @classmethod
+    def register_provider(cls, provider_name: str, service_class: Type[CloudStorageService]) -> None:
+        """Register a new storage provider at runtime."""
+        cls._registry[provider_name.lower()] = service_class
+
+    @classmethod
+    def create_storage(cls, provider_name: str, **kwargs: Any) -> CloudStorageService:
+        """
+        The Factory Method. Instantiates and returns the requested service.
+        """
+        provider_key = provider_name.lower()
+        if provider_key not in cls._registry:
+            registered = ", ".join(cls._registry.keys())
+            raise ValueError(f"Unknown provider '{provider_name}'. Available providers: [{registered}]")
+        
+        # Fetch the class from registry and instantiate it with provided keyword arguments
+        service_class = cls._registry[provider_key]
+        return service_class(**kwargs)
+
+# Bootstrap the default providers
+CloudStorageFactory.register_provider("aws", AWS3Service)
+CloudStorageFactory.register_provider("gcp", GoogleCloudStorageService)
+```
+
+##### Cautions:
++ If used recklessly for trivial object instantiation, you end up with dozens of tiny factory classes or registry boilerplate that adds structural complexity without adding real architectural value.
++ Because factory parameters are often dynamically passed (like **kwargs in our example), a typo in the client configuration can lead to runtime TypeError exceptions during instantiation if the arguments don't match the concrete class constructor.
+
+

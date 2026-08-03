@@ -155,4 +155,97 @@ CloudStorageFactory.register_provider("gcp", GoogleCloudStorageService)
 + If used recklessly for trivial object instantiation, you end up with dozens of tiny factory classes or registry boilerplate that adds structural complexity without adding real architectural value.
 + Because factory parameters are often dynamically passed (like **kwargs in our example), a typo in the client configuration can lead to runtime TypeError exceptions during instantiation if the arguments don't match the concrete class constructor.
 
+## 3. The Abstract Factory Method
+While the *factory method* focuses on creating a single product, the **Abstract Factory Method** is responsible for creating families of related/dependent products without specifying their concrete classes.
+> The Problem: Imagine you are building a Multi-Cloud Infrastructure-as-Code (IaC) deployment engine. A complete cloud environment requires a family of components that must work together: a Virtual Private Cloud (VPC), a Compute Engine, and Object Storage. If a developer accidentally provisions an AWS EC2 compute instance and attempts to attach it to a Google Cloud VPC network using AWS IAM roles, your deployment will catastrophically fail. The components are interdependent—they must belong to the same family (e.g., all AWS, or all GCP).
+The Intent: The Abstract Factory pattern provides an interface that groups together a suite of individual factory methods, where each method creates one product of the family. By swapping the factory implementation, you guarantee that the entire suite of generated objects is compatible.
 
+```python
+from abc import ABC, abstractmethod
+from typing import Type
+
+# ==========================================
+# 1. Abstract Products (The Family of Components)
+# ==========================================
+class VirtualMachine(ABC):
+    @abstractmethod
+    def start(self) -> None:
+        pass
+
+class ObjectStore(ABC):
+    @abstractmethod
+    def store(self, object_name: str, data: bytes) -> str:
+        pass
+
+
+# ==========================================
+# 2. Concrete Product Families (AWS Family vs GCP Family)
+# ==========================================
+# --- AWS Family ---
+class EC2Instance(VirtualMachine):
+    def __init__(self, instance_type: str) -> None:
+        self.instance_type = instance_type
+
+    def start(self) -> None:
+        print(f"[AWS] Booting EC2 VM ({self.instance_type}) inside AWS VPC...")
+
+class S3Bucket(ObjectStore):
+    def __init__(self, bucket_name: str) -> None:
+        self.bucket_name = bucket_name
+
+    def store(self, object_name: str, data: bytes) -> str:
+        print(f"[AWS] Writing {len(data)} bytes to S3 Bucket '{self.bucket_name}'...")
+        return f"arn:aws:s3:::{self.bucket_name}/{object_name}"
+
+# --- GCP Family ---
+class ComputeEngineVM(VirtualMachine):
+    def __init__(self, machine_type: str) -> None:
+        self.machine_type = machine_type
+
+    def start(self) -> None:
+        print(f"[GCP] Booting Compute Engine VM ({self.machine_type}) inside GCP VPC...")
+
+class CloudStorageBucket(ObjectStore):
+    def __init__(self, bucket_name: str) -> None:
+        self.bucket_name = bucket_name
+
+    def store(self, object_name: str, data: bytes) -> str:
+        print(f"[GCP] Writing {len(data)} bytes to GCS Bucket '{self.bucket_name}'...")
+        return f"gs://{self.bucket_name}/{object_name}"
+
+
+# ==========================================
+# 3. The Abstract Factory Interface
+# ==========================================
+class CloudStackFactory(ABC):
+    """
+    The Abstract Factory interface guarantees that any subclass will provide
+    the complete family of required cloud resources.
+    """
+    @abstractmethod
+    def create_virtual_machine(self, config_param: str) -> VirtualMachine:
+        pass
+
+    @abstractmethod
+    def create_object_store(self, config_param: str) -> ObjectStore:
+        pass
+
+
+# ==========================================
+# 4. Concrete Factories
+# ==========================================
+class AWSStackFactory(CloudStackFactory):
+    def create_virtual_machine(self, config_param: str) -> VirtualMachine:
+        return EC2Instance(instance_type=config_param)
+
+    def create_object_store(self, config_param: str) -> ObjectStore:
+        return S3Bucket(bucket_name=config_param)
+
+
+class GCPStackFactory(CloudStackFactory):
+    def create_virtual_machine(self, config_param: str) -> VirtualMachine:
+        return ComputeEngineVM(machine_type=config_param)
+
+    def create_object_store(self, config_param: str) -> ObjectStore:
+        return CloudStorageBucket(bucket_name=config_param)
+```

@@ -249,3 +249,62 @@ class GCPStackFactory(CloudStackFactory):
     def create_object_store(self, config_param: str) -> ObjectStore:
         return CloudStorageBucket(bucket_name=config_param)
 ```
+
+## 4. The Builder Pattern
+Imagine you are building a system that needs to configure and create HTTP requests.Each request can contain a mix of required and optional fields.
++ URL (required)
++ HTTP verb (required)
++ Headers (optinal)
++ Query Parameters (optional)
++ Request Body (optional)
++ Timeout (optional)
+
+It seems managable at first glance, but as the optional paramters increases so does the complexity.
+
+**A Naive Approach**
+Telescoping constructors (Constructor Overloading)
+```python 
+class HttpRequestTelescoping:
+    def __init__(self, url, method='GET', headers=None, query_params=None, body=None, timeout=30000):
+        self.url = url
+        self.method = method
+        self.headers = headers
+        self.query_params = query_params
+        self.body = body
+        self.timeout = timeout
+
+        print(
+            f"HttpRequest creater: URL={self.url}, Method={self.method}, Headers={self.headers}, Query Parameters={self.query_params}, Body={self.body}, Timeout={self.timeout}"
+        )
+    # Optional : add getters and setters
+```
+What's wrong with this approach ?
+1. Multiple Parameters of the same type makes it easy to accidentally swap the arguments. Code is difficult to understand at the glance, because most the items are null.
+2. Error prone as the client has to pass null to the objects which they don't want to set, it makes this approach more error prone.
+3. Inflexible because if I don't want to set param 3 and 4, but still i have to pass null for those 3 and 4 as the arguments making the code inflexible.
+
+```The Builder Pattern```
+It separates the construction of a complex object from it's representation, following the same construction process to create different configurations.
+
+Main components:
++ Step-by-step construction: Instead of passing everything all at once to the constructor, we set each field throught individual method calls.We can call the methods for the fields needed.
++ Fluent interface: Each setter returns a builder itself, allowing us to chain the calls into a single readable expression that ends with *.build()*
+
+```before```
+```python
+req = HttpRequest(url, method, headers, None, None, 30000)
+```
+```after```
+```python
+req = (HttpRequest.Buider(url).method("POST").add_header('key','value').build())
+```
+***Check the builder code implementation in builder.py file***
+
+What we achieved ? 
+1. No Telescoping constructors or null arguments.
+2. Readable, flexible and self-documenting code.
+3. Immutable ie once built the HttpRequest cannot be modified therefore threadsafe
+
+**The Director Pattern** - It provides pre-defined builder logic to build the objects in one statement.Helpful when we need to create the builder objects multiple times in the code. It sits on the builder.
+> **DIRECTOR ---> BUILDER ---> (STEP1, STEP2, STEP3 ...)**
+

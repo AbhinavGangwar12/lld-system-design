@@ -308,3 +308,96 @@ What we achieved ?
 **The Director Pattern** - It provides pre-defined builder logic to build the objects in one statement.Helpful when we need to create the builder objects multiple times in the code. It sits on the builder.
 > **DIRECTOR ---> BUILDER ---> (STEP1, STEP2, STEP3 ...)**
 
+## 5. Prototype Pattern
+This pattern provides a way to create objects from the pre-defined objects. Used when object creation is an expensive operation.
+- The cloned object can modify only selected properties, eliminating the unnecessary changes to the original object.
+- This approach saves time and system resources.
+- The *clone()* is a simple way to implement this method.
+> Example: Consider a game character system where creating a character involves loading graphics, skills and configuratoins.
+```mermaid
+classDiagram
+    class Character {
+        - String name
+        - String weapon
+        - int level
+        + Character clone()
+    }
+
+    class Warrior {
+        + Character clone()
+    }
+
+    class Mage {
+        + Character clone()
+    }
+
+    class Archer {
+        + Character clone()
+    }
+    class Extends
+
+
+    Extends <|-- Warrior
+    Extends <|-- Mage
+    Extends <|-- Archer
+    Character <|-- Extends
+```
+**Features**
+- Reduces the need for expensive object initialization
+- Uses a clone() method to duplicate objects
+- Allows modification of selected properties after cloning
+
+**Prototype Interface**
+```python
+from abc import ABC, abstractmethod
+class Shape(ABC):
+    @abstractmethod
+    def clone(self):
+        """Make a copy of itself"""
+        pass
+    @abstractmethod
+    def draw(self):
+        pass
+```
+**Concrete Prototype**
+```python
+from abc import ABC, abstractmethod
+class Shape(ABC):
+    @abstractmethod
+    def clone(self):
+        """Make a copy of itself"""
+        pass
+    @abstractmethod
+    def draw(self):
+        pass
+class Circle(Shape):
+    def __init__(self, color):
+        self.color = color
+    def clone(self):
+        return Circle(self.color)
+    def draw(self):
+        print(f"Drawing a {self.color} colored circle.")
+```
+**Client (ShapeClient)**
+Uses the prototype to create new shape objects
+```python
+from copy import copy
+class Shape:
+    def clone(self):
+        return copy(self)
+
+class ShapeClient(Shape):
+    def __init__(self, shape_prototype):
+        self.shape_prototype = shape_prototype
+    def create_shape(self):
+        return self.shape_prototype.clone()
+
+```
+
+**Disadvantages**
+- Cloning complex objects can be difficult.
+- Deep copy implementation can be complicated.
+- Requires careful handling of references to avoid shared state issues.
+- Every class must implement cloning logic properly.
+
+
